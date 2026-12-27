@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Carte temps réel{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Carte temps réel</h1><p>Position des bus, état du trafic par tronçon et incidents, mis à jour en continu par le flux d'événements.</p></div>
+  <span class="badge-sim">Animation des bus accélérée ×20</span>
+</div>
+<div class="grid" style="grid-template-columns:minmax(0,1fr) 320px;align-items:start">
+  <div class="card" style="padding:10px">
+    <div id="map" class="map tall"></div>
+    <div class="legend" style="padding:0 6px 4px">
+      <span><i style="background:#22B36B"></i>Fluide</span><span><i style="background:#F2C200"></i>Chargé</span>
+      <span><i style="background:#F07F1A"></i>Dense</span><span><i style="background:#E03E3E"></i>Très dense</span>
+      <span><i style="background:#9B59B6"></i>Fermé</span>
+      <label style="margin-left:auto;cursor:pointer"><input type="checkbox" id="t-lines"> Afficher les lignes de bus</label>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <h3>Lignes de bus</h3>
+      <div id="lines-list"></div>
+    </div>
+    <div class="card mt">
+      <h3>Incidents en cours</h3>
+      <div id="inc-list" class="muted">Aucun incident.</div>
+    </div>
+    <div class="card mt">
+      <h3>Signaler un problème</h3>
+      <form method="post" action="{{ url_for('signaler') }}">
+        <label class="lab">Type</label>
+        <select name="type">{% for k, t in incident_types.items() %}<option value="{{ k }}">{{ t.icon }} {{ t.label }}</option>{% endfor %}</select>
+        <label class="lab" style="margin-top:10px">Tronçon</label>
+        <select name="segment">{% for s, lab in segments %}<option value="{{ s }}">{{ lab }}</option>{% endfor %}</select>
+        <button class="btn coral block" style="margin-top:12px">Publier l'événement</button>
+      </form>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Votre signalement est publié sur le topic <code>incident.reported</code> : le trafic, les prévisions et les itinéraires des autres usagers sont mis à jour immédiatement.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const map = WASLA.createMap('map', {zoom: 13});
+let linesLayer = null;
+document.getElementById('t-lines').addEventListener('change', e => {
+  if (e.target.checked) linesLayer = WASLA.addLines(map, .7); else if (linesLayer) { map.removeLayer(linesLayer); linesLayer = null; }
+});
+WASLA.addStops(map, {labels: true});
+const live = new WASLA.LiveLayer(map);
+document.getElementById('lines-list').innerHTML = WASLA.NET.lines.map(l =>
+  '<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span class="mpill" style="background:'+l.color+'">'+l.id+'</span><span style="flex:1;font-size:13px">'+WASLA.esc(l.name.split('· ')[1])+'</span><span class="muted" style="font-size:12px">/'+l.headway+' min</span></div>').join('');
+WASLA.on('snapshot', s => {
+  live.update(s);
+  const el = document.getElementById('inc-list');
+  el.innerHTML = s.incidents.length ? s.incidents.map(i => '<div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>'+i.icon+' '+WASLA.esc(i.label)+'</b><br><span class="muted" style="font-size:12.5px">'+WASLA.esc(i.where)+' · depuis '+i.created+'</span></div>').join('') : 'Aucun incident.';
+});
+</script>
+{% endblock %}

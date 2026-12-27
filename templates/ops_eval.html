@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Évaluation{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Évaluation du moteur</h1><p>{{ ev.n }} trajets simulés : calcul classique (horaires théoriques) comparé au routage prédictif Wasla (IA + temps réel).</p></div>
+  <span class="badge-sim">Résultats de simulation, pas de terrain</span>
+</div>
+
+<div class="grid g4">
+  <div class="card kpi"><div class="kpi-ic c-teal">⏱️</div><span class="lab">Temps de trajet moyen</span><span class="val">−{{ ev.gain_pct }} <small>%</small></span><span class="sub">{{ ev.mean_static }} → {{ ev.mean_pred }} min ({{ ev.gain_min }} min gagnées)</span></div>
+  <div class="card kpi"><div class="kpi-ic c-amber">🎯</div><span class="lab">Erreur sur l'heure d'arrivée</span><span class="val">{{ ev.err_pred }} <small>min</small></span><span class="sub">contre {{ ev.err_static }} min avec un calcul classique</span></div>
+  <div class="card kpi"><div class="kpi-ic c-violet">✅</div><span class="lab">Arrivées annoncées à ±5 min</span><span class="val">{{ ev.punct_pred }} <small>%</small></span><span class="sub">contre {{ ev.punct_static }} % avec un calcul classique</span></div>
+  <div class="card kpi"><div class="kpi-ic c-coral">Σ</div><span class="lab">Temps cumulé gagné</span><span class="val">{{ ev.total_hours_saved }} <small>h</small></span><span class="sub">sur l'ensemble des {{ ev.n }} trajets</span></div>
+</div>
+
+<div class="grid mt" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+  <div class="card"><h3>Temps réel moyen par heure de départ <small>minutes</small></h3><canvas id="byh" height="125"></canvas></div>
+  <div class="card"><h3>Répartition modale des itinéraires Wasla</h3><div style="height:300px"><canvas id="share"></canvas></div></div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card"><h3>Gain selon les conditions</h3><canvas id="cond" height="150"></canvas></div>
+  <div class="card">
+    <h3>Méthode d'évaluation</h3>
+    <div class="reason info"><span>Pour chaque trajet (origine, destination, heure, jour, météo, incidents tirés au hasard), les deux moteurs choisissent un itinéraire avec la même priorité « équilibrée ».</span></div>
+    <div class="reason info"><span>Le temps réellement vécu est ensuite mesuré dans une circulation simulée avec aléas : attente réelle des bus et taxis, bruit sur la vitesse, incidents.</span></div>
+    <div class="reason warn"><span>Ces chiffres valident la méthode sur des données simulées. Une expérimentation avec des données réelles d'Oujda (GPS des bus, capteurs) est nécessaire pour mesurer l'impact effectif.</span></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const E = {{ ev|tojson }};
+new Chart(document.getElementById('byh'), {type: 'bar',
+  data: {labels: E.hours, datasets: [
+    {label: 'Calcul classique', data: E.hour_static, backgroundColor: '#C5D3DF', borderRadius: 5},
+    {label: 'Wasla (IA + temps réel)', data: E.hour_pred, backgroundColor: '#00A99D', borderRadius: 5}]},
+  options: {plugins: {legend: {position: 'bottom', labels: {boxWidth: 12}}}, scales: {y: {beginAtZero: true}}}});
+new Chart(document.getElementById('share'), {type: 'doughnut',
+  data: {labels: Object.keys(E.share), datasets: [{data: Object.values(E.share), backgroundColor: Object.keys(E.share).map(k => ({'Bus':'#00A99D','Petit taxi':'#F2A900','Grand taxi':'#6C5CE7','Marche':'#E4572E'}[k])), borderWidth: 0}]},
+  options: {maintainAspectRatio: false, cutout: '62%', plugins: {legend: {position: 'bottom', labels: {boxWidth: 12}}, tooltip: {callbacks: {label: c => c.label + ' : ' + c.raw + ' %'}}}}});
+const C = E.conditions, ck = Object.keys(C);
+new Chart(document.getElementById('cond'), {type: 'bar',
+  data: {labels: ck.map(k => k + ' (' + C[k].n + ')'), datasets: [
+    {label: 'Calcul classique', data: ck.map(k => C[k].static), backgroundColor: '#C5D3DF', borderRadius: 5},
+    {label: 'Wasla', data: ck.map(k => C[k].pred), backgroundColor: '#00A99D', borderRadius: 5}]},
+  options: {plugins: {legend: {position: 'bottom', labels: {boxWidth: 12}}, tooltip: {callbacks: {afterBody: (it) => 'Gain : ' + C[ck[it[0].dataIndex]].gain + ' %'}}}, scales: {y: {beginAtZero: true, title: {display: true, text: 'minutes'}}}}});
+</script>
+{% endblock %}

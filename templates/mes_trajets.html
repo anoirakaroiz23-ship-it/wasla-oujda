@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Mes trajets{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Mes trajets</h1><p>Historique de vos recherches. Relancez un trajet pour obtenir les prévisions actualisées.</p></div></div>
+<div class="card">
+  {% if trips %}
+  <table>
+    <tr><th>Date</th><th>Trajet</th><th>Départ</th><th>Priorité</th><th>Modes</th><th>Durée</th><th>Prix</th><th></th></tr>
+    {% for t in trips %}
+    <tr>
+      <td class="muted">{{ t.created }}</td>
+      <td><b>{{ places|selectattr('id','equalto',t.origin)|map(attribute='name')|first }}</b><br>→ {{ places|selectattr('id','equalto',t.dest)|map(attribute='name')|first }}</td>
+      <td>{{ t.depart }}</td>
+      <td>{{ profiles[t.profile].label if t.profile in profiles else t.profile }}</td>
+      <td>{% for m in t.modes.split(',') %}<span class="pill grey" style="margin:1px">{{ {'walk':'🚶','bus':'🚌','petit_taxi':'🚕','grand_taxi':'🚖'}[m] }}</span>{% endfor %}</td>
+      <td><b>{{ t.duration }} min</b></td><td>{{ '%.0f'|format(t.cost) }} DH</td>
+      <td><a class="btn ghost sm" href="{{ url_for('trajet', o=t.origin, d=t.dest, profile=t.profile) }}">Refaire</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Aucun trajet enregistré. <a href="{{ url_for('trajet') }}">Planifier un trajet →</a></p>{% endif %}
+</div>
+{% endblock %}

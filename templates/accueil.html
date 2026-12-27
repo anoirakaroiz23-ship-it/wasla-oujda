@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Accueil{% endblock %}
+{% block content %}
+<div class="hero">
+  <svg class="hero-lines" viewBox="0 0 330 200" fill="none"><path d="M0 40H150V170H330" stroke="#00A99D" stroke-width="9" stroke-linecap="round"/><path d="M60 110H330" stroke="#F2A900" stroke-width="9" stroke-linecap="round"/><path d="M250 0V200" stroke="#E4572E" stroke-width="9"/><g fill="#fff" stroke="#0B1D2E" stroke-width="4"><circle cx="150" cy="110" r="11"/><circle cx="250" cy="110" r="11"/><circle cx="250" cy="170" r="11"/></g></svg>
+  <h2>Bonjour {{ me.name.split(' ')[0] }}, où allez-vous aujourd'hui ?</h2>
+  <p>Wasla combine bus, taxis et marche, et tient compte du trafic prévu à l'heure exacte de votre passage.</p>
+  <form action="{{ url_for('trajet') }}" method="get">{% set o=None %}{% set d=None %}{% set when='' %}{% include "_planner.html" %}</form>
+</div>
+
+<div class="grid g4 mt">
+  <div class="card kpi"><div class="kpi-ic c-teal">🚦</div><span class="lab">Trafic en ville</span><span class="val" id="k-traffic">…</span><span class="sub" id="k-traffic-sub">indice moyen</span></div>
+  <div class="card kpi"><div class="kpi-ic c-amber">🚌</div><span class="lab">Bus en circulation</span><span class="val" id="k-bus">…</span><span class="sub" id="k-bus-sub">retard moyen</span></div>
+  <div class="card kpi"><div class="kpi-ic c-coral">⚠️</div><span class="lab">Incidents actifs</span><span class="val" id="k-inc">…</span><span class="sub" id="k-inc-sub">sur le réseau</span></div>
+  <div class="card kpi"><div class="kpi-ic c-violet">🌦️</div><span class="lab">Météo</span><span class="val" style="font-size:22px" id="k-rain">{{ rain_label }}</span><span class="sub">prise en compte par l'IA</span></div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Trafic prévu aujourd'hui <small>prévision IA · indice 1.0 = fluide</small></h3>
+    <canvas id="fc" height="150"></canvas>
+    <p class="muted" style="font-size:12.5px;margin:10px 0 0">Conseil : évitez les pics. Partir 30 min plus tôt ou plus tard peut réduire nettement votre temps de trajet.</p>
+  </div>
+  <div class="card">
+    <h3>La ville en direct <a class="btn ghost sm" href="{{ url_for('carte') }}">Carte complète →</a></h3>
+    <div id="mini" class="map" style="height:300px"></div>
+  </div>
+</div>
+
+<div class="card mt">
+  <h3>Mes derniers trajets <a class="btn ghost sm" href="{{ url_for('mes_trajets') }}">Tout voir</a></h3>
+  {% if trips %}
+  <table>
+    <tr><th>Trajet</th><th>Départ</th><th>Durée</th><th>Prix</th><th></th></tr>
+    {% for t in trips %}
+    <tr><td><b>{{ places|selectattr('id','equalto',t.origin)|map(attribute='name')|first }}</b> → {{ places|selectattr('id','equalto',t.dest)|map(attribute='name')|first }}</td>
+      <td>{{ t.depart }}</td><td>{{ t.duration }} min</td><td>{{ '%.0f'|format(t.cost) }} DH</td>
+      <td><a class="btn ghost sm" href="{{ url_for('trajet', o=t.origin, d=t.dest, profile=t.profile) }}">Refaire</a></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted" style="margin:0">Aucun trajet pour le moment. Lancez votre première recherche ci-dessus.</p>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const F = {{ forecast|tojson }};
+const nowIdx = Math.round(F.now * 2);
+new Chart(document.getElementById('fc'), {
+  type: 'line',
+  data: { labels: F.hours.map(h => (Math.floor(h)+'h'+(h%1?'30':''))),
+    datasets: [
+      { label: 'Centre-ville', data: F.centre, borderColor: '#00A99D', backgroundColor: 'rgba(0,169,157,.12)', fill: true, tension: .35, pointRadius: 0, borderWidth: 2.5 },
+      { label: 'Pôle universitaire', data: F.univ, borderColor: '#F2A900', tension: .35, pointRadius: 0, borderWidth: 2 },
+      { label: 'Maintenant', data: F.hours.map((h,i)=> i===nowIdx ? F.centre[i] : null), borderColor:'#E4572E', backgroundColor:'#E4572E', pointRadius: 7, showLine:false }
+    ]},
+  options: { plugins: { legend: { position: 'bottom', labels:{boxWidth:12} } }, scales: { y: { suggestedMin: .8, title:{display:true,text:'× temps de trajet'} }, x: { ticks: { maxTicksLimit: 12 } } } }
+});
+const map = WASLA.createMap('mini', {zoom: 12});
+WASLA.addStops(map);
+const live = new WASLA.LiveLayer(map);
+WASLA.on('snapshot', s => {
+  live.update(s);
+  document.getElementById('k-traffic').textContent = WASLA.levelText(s.avg_level);
+  document.getElementById('k-traffic-sub').textContent = 'indice moyen ×' + s.avg_level.toFixed(2);
+  document.getElementById('k-bus').textContent = s.buses.length;
+  document.getElementById('k-bus-sub').textContent = 'retard moyen ' + s.delay_avg + ' min';
+  document.getElementById('k-inc').textContent = s.incidents.length;
+  document.getElementById('k-inc-sub').textContent = s.incidents.length ? s.incidents.map(i=>i.icon+' '+i.label).join(' · ') : 'réseau sans incident';
+  document.getElementById('k-rain').textContent = s.rain <= .05 ? 'Temps sec' : s.rain < .4 ? 'Pluie légère' : s.rain < .75 ? 'Pluie modérée' : 'Forte pluie';
+});
+</script>
+{% endblock %}

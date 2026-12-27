@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: wasla-oujda
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn wsgi:app --workers 1 --threads 16 --timeout 0 --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: WASLA_SECRET
+        generateValue: true

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Architecture événementielle{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Architecture événementielle (EDA)</h1><p>Les producteurs publient des événements sur des topics ; chaque consommateur réagit indépendamment, sans que les services se connaissent.</p></div>
+  <form method="post" action="{{ url_for('ops_demo_chain') }}"><button class="btn coral">💥 Démo : provoquer un accident</button></form>
+</div>
+
+<div class="card">
+  <div class="eda">
+    <div class="eda-col">
+      <h4>Producteurs</h4>
+      {% set producers = [('Flotte de bus (GPS)','gps.bus.position','🚌'),('Capteurs de trafic','traffic.sensor.speed','📡'),('Service météo','weather.update','🌦️'),('Opérateur / usagers','incident.reported','🚨'),('Application usager','trip.requested','📱'),('Moteur de routage','route.computed','🧭'),("Service d'alertes",'route.alert','🔔'),('Moteur IA','prediction.updated','🧠')] %}
+      {% for name, t, ic in producers %}<div class="eda-box" data-topic="{{ t }}"><span>{{ ic }} {{ name }}<small>{{ t }}</small></span></div>{% endfor %}
+    </div>
+    <div class="eda-arrow"><svg viewBox="0 0 46 20"><path d="M2 10h38M32 3l8 7-8 7" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg></div>
+    <div class="eda-broker">
+      <h4>Bus d'événements · topics</h4>
+      {% for t, v in topics.items() %}<div class="topic" id="t-{{ t|replace('.','-') }}">{{ t }} <span id="c-{{ t|replace('.','-') }}">0</span></div>{% endfor %}
+      <div style="font-size:11.5px;color:#8FA6B8;margin-top:8px">Prototype : bus en mémoire (pub/sub). Production : Apache Kafka, même interface.</div>
+    </div>
+    <div class="eda-arrow"><svg viewBox="0 0 46 20"><path d="M2 10h38M32 3l8 7-8 7" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg></div>
+    <div class="eda-col">
+      <h4>Consommateurs</h4>
+      {% for c, v in consumers.items() %}<div class="eda-box" id="cons-{{ c }}" data-patterns="{{ v[1]|join(',') }}"><span>{{ v[0] }}<small>{{ v[1]|join(' · ') }}</small></span><b id="cp-{{ c }}" style="font-size:12px;color:var(--teal-d)">0</b></div>{% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="grid mt" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)">
+  <div class="card">
+    <h3>Topics <small id="uptime"></small></h3>
+    <table id="topics"><tr><th>Topic</th><th>Producteur</th><th>Total</th><th>/ min</th></tr></table>
+    <h3 style="margin-top:18px">Consommateurs</h3>
+    <table id="cons"><tr><th>Service</th><th>Événements traités</th><th>Latence moyenne</th></tr></table>
+  </div>
+  <div class="card dark">
+    <h3>Journal des événements <small style="color:#8FA6B8">hors positions GPS</small></h3>
+    <div class="feed" id="feed" style="max-height:520px"></div>
+  </div>
+</div>
+
+<div class="card mt">
+  <h3>Chaîne de réaction d'un incident</h3>
+  <div class="grid g4" style="gap:12px">
+    <div class="reason warn"><span><b>1. incident.reported</b><br>Un accident est signalé par l'opérateur ou un usager.</span></div>
+    <div class="reason info"><span><b>2. state-store</b><br>Le tronçon passe en « très dense » ou « fermé » sur la carte.</span></div>
+    <div class="reason info"><span><b>3. prediction.updated</b><br>Le moteur IA recalcule les prévisions ; le routage évite le tronçon.</span></div>
+    <div class="reason ok"><span><b>4. route.alert</b><br>Les usagers dont l'itinéraire passe par là reçoivent une alerte avec un nouveau trajet.</span></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const feed = document.getElementById('feed');
+function flash(id) { const el = document.getElementById(id); if (!el) return; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 700); }
+function match(p, t) { return p === '*' || (p.endsWith('.*') ? t.startsWith(p.slice(0, -1)) : p === t); }
+WASLA.on('event', ev => {
+  feed.prepend(WASLA.renderEvent(ev));
+  while (feed.children.length > 60) feed.lastChild.remove();
+  flash('t-' + ev.topic.replace(/\./g, '-'));
+  document.querySelectorAll('.eda-box[data-topic="' + ev.topic + '"]').forEach(b => { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 700); });
+  document.querySelectorAll('.eda-box[data-patterns]').forEach(b => { if (b.dataset.patterns.split(',').some(p => match(p, ev.topic))) { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 700); } });
+});
+let gpsLast = 0;
+async function stats() {
+  const s = await (await fetch('/api/stats')).json();
+  document.getElementById('uptime').textContent = s.per_min + ' événements / min · ' + s.total.toLocaleString('fr-FR') + ' au total';
+  let h = '<tr><th>Topic</th><th>Producteur</th><th>Total</th><th>/ min</th></tr>';
+  s.topics.forEach(t => {
+    h += '<tr><td><code>' + t.topic + '</code></td><td>' + WASLA.esc(t.producer) + '</td><td>' + t.total.toLocaleString('fr-FR') + '</td><td><b>' + t.per_min + '</b></td></tr>';
+    const c = document.getElementById('c-' + t.topic.replace(/\./g, '-')); if (c) c.textContent = t.total.toLocaleString('fr-FR');
+    if (t.topic === 'gps.bus.position' && t.total !== gpsLast) { gpsLast = t.total; flash('t-gps-bus-position'); }
+  });
+  document.getElementById('topics').innerHTML = h;
+  h = '<tr><th>Service</th><th>Événements traités</th><th>Latence moyenne</th></tr>';
+  s.consumers.forEach(c => {
+    h += '<tr><td><b>' + WASLA.esc(c.label) + '</b><br><span class="muted" style="font-size:12px">' + c.topics.join(' · ') + '</span></td><td>' + c.processed.toLocaleString('fr-FR') + '</td><td>' + c.avg_ms.toFixed(3) + ' ms</td></tr>';
+    const el = document.getElementById('cp-' + c.id); if (el) el.textContent = c.processed.toLocaleString('fr-FR');
+  });
+  document.getElementById('cons').innerHTML = h;
+  if (!feed.children.length) s.log.filter(e => e.topic !== 'gps.bus.position').forEach(e => feed.appendChild(WASLA.renderEvent(e)));
+}
+stats(); setInterval(stats, 2000);
+</script>
+{% endblock %}

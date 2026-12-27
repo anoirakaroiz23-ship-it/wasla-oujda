@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Prédiction IA{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Moteur de prédiction IA</h1><p>Gradient Boosting (scikit-learn) qui prévoit l'indice de congestion de chaque tronçon selon l'heure, le jour, la zone, la météo et les événements.</p></div>
+  <span class="badge-sim">Entraîné sur un historique simulé</span>
+</div>
+
+<div class="grid g4">
+  <div class="card kpi"><div class="kpi-ic c-teal">R²</div><span class="lab">Coefficient R²</span><span class="val">{{ '%.2f'|format(metrics.r2) }}</span><span class="sub">part de la variance expliquée</span></div>
+  <div class="card kpi"><div class="kpi-ic c-amber">±</div><span class="lab">Erreur moyenne (MAE)</span><span class="val">{{ '%.3f'|format(metrics.mae) }}</span><span class="sub">contre {{ '%.3f'|format(metrics.mae_naive) }} sans IA (moyenne fixe)</span></div>
+  <div class="card kpi"><div class="kpi-ic c-coral">%</div><span class="lab">Erreur relative (MAPE)</span><span class="val">{{ '%.1f'|format(metrics.mape) }} <small>%</small></span><span class="sub">sur le temps de parcours</span></div>
+  <div class="card kpi"><div class="kpi-ic c-violet">Σ</div><span class="lab">Observations</span><span class="val">{{ '{:,}'.format(metrics.n_train + metrics.n_test).replace(',', ' ') }}</span><span class="sub">{{ metrics.n_train }} entraînement · {{ metrics.n_test }} test</span></div>
+</div>
+
+<div class="grid mt" style="grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)">
+  <div class="card">
+    <h3>Prévision sur 24 h par zone
+      <form method="get" style="display:flex;gap:8px">
+        <select name="day" onchange="this.form.submit()" style="width:auto;padding:6px 10px">{% for dname in days %}<option value="{{ loop.index0 }}" {{ 'selected' if loop.index0==day }}>{{ dname }}</option>{% endfor %}</select>
+        <select name="rain" onchange="this.form.submit()" style="width:auto;padding:6px 10px">
+          {% for v, lab in [(0,'Temps sec'),(0.4,'Pluie modérée'),(1,'Forte pluie')] %}<option value="{{ v }}" {{ 'selected' if (rain-v)|abs < 0.01 }}>{{ lab }}</option>{% endfor %}
+        </select>
+      </form>
+    </h3>
+    <canvas id="fc" height="130"></canvas>
+  </div>
+  <div class="card">
+    <h3>Importance des variables</h3>
+    <canvas id="imp" height="210"></canvas>
+  </div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Simulateur « Et si… ? »</h3>
+    <div class="grid g2" style="gap:12px">
+      <div><label class="lab">Heure : <span id="hv">8:00</span></label><input type="range" id="w-hour" min="0" max="23.5" step="0.5" value="8" style="width:100%"></div>
+      <div><label class="lab">Jour</label><select id="w-day">{% for dname in days %}<option value="{{ loop.index0 }}">{{ dname }}</option>{% endfor %}</select></div>
+      <div><label class="lab">Zone</label><select id="w-zone">{% for k, v in zones.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div><label class="lab">Pluie : <span id="rv">0</span></label><input type="range" id="w-rain" min="0" max="1" step="0.1" value="0" style="width:100%"></div>
+    </div>
+    <label class="chip" style="display:inline-block;margin-top:12px"><input type="checkbox" id="w-ev"><span>🎟️ Événement / incident à proximité</span></label>
+  </div>
+  <div class="card dark" style="display:flex;flex-direction:column;justify-content:center">
+    <span style="color:#8FA6B8;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">Indice de congestion prédit</span>
+    <div style="font-size:56px;font-weight:800;line-height:1.1" id="w-out">…</div>
+    <div id="w-ci" style="color:#8FA6B8"></div>
+    <div style="margin-top:14px;font-size:15px" id="w-ex"></div>
+  </div>
+</div>
+
+<div class="card mt">
+  <h3>Comment le modèle est utilisé</h3>
+  <div class="grid g3" style="gap:14px">
+    <div class="reason info"><span>① <b>Prévision à l'heure de passage</b> : pour chaque tronçon, le moteur de routage demande au modèle l'indice prévu à l'heure exacte où l'usager y passera, pas l'heure de départ.</span></div>
+    <div class="reason info"><span>② <b>Correction temps réel</b> : l'écart mesuré par les capteurs et les incidents (reçus par événements) corrige la prévision à court terme, puis s'estompe avec l'horizon.</span></div>
+    <div class="reason info"><span>③ <b>Intervalle de confiance</b> : l'erreur résiduelle du modèle par zone donne la marge « ± min » et l'indice de fiabilité affichés à l'usager.</span></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const H = {{ hours|tojson }}, S = {{ series|tojson }}, IMP = {{ importance|tojson }};
+const colors = ['#00A99D', '#F2A900', '#6C5CE7', '#E4572E', '#5D7A93'];
+new Chart(document.getElementById('fc'), {type: 'line',
+  data: {labels: H.map(h => Math.floor(h) + 'h' + (h % 1 ? '30' : '')),
+    datasets: Object.keys(S).map((k, i) => ({label: k, data: S[k], borderColor: colors[i], tension: .35, pointRadius: 0, borderWidth: 2.4}))},
+  options: {plugins: {legend: {position: 'bottom', labels: {boxWidth: 12}}}, scales: {y: {suggestedMin: .8, title: {display: true, text: '× temps de trajet'}}, x: {ticks: {maxTicksLimit: 12}}}}});
+const ik = Object.keys(IMP).sort((a, b) => IMP[b] - IMP[a]);
+new Chart(document.getElementById('imp'), {type: 'bar',
+  data: {labels: ik, datasets: [{data: ik.map(k => +(IMP[k] * 100).toFixed(1)), backgroundColor: '#00A99D', borderRadius: 6}]},
+  options: {indexAxis: 'y', plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => c.raw + ' %'}}}, scales: {x: {title: {display: true, text: '%'}}}}});
+const $ = id => document.getElementById(id);
+$('w-day').value = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
+async function whatif() {
+  const h = +$('w-hour').value, r = +$('w-rain').value;
+  $('hv').textContent = Math.floor(h) + ':' + (h % 1 ? '30' : '00'); $('rv').textContent = r.toFixed(1);
+  const q = new URLSearchParams({hour: h, day: $('w-day').value, zone: $('w-zone').value, rain: r, event: $('w-ev').checked ? 1 : 0});
+  const p = await (await fetch('/api/predict?' + q)).json();
+  $('w-out').textContent = '×' + p.factor.toFixed(2);
+  $('w-out').style.color = WASLA.levelColor(p.factor);
+  $('w-ci').textContent = 'Intervalle 90 % : ×' + p.low.toFixed(2) + ' – ×' + p.high.toFixed(2) + ' · ' + WASLA.levelText(p.factor);
+  $('w-ex').innerHTML = 'Un trajet de <b>20 min</b> en circulation fluide prendrait environ <b>' + Math.round(20 * p.factor) + ' min</b>.';
+}
+['w-hour', 'w-day', 'w-zone', 'w-rain', 'w-ev'].forEach(id => $(id).addEventListener('input', whatif));
+whatif();
+</script>
+{% endblock %}

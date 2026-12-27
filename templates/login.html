@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connexion · Wasla Oujda</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230B1D2E'/><path d='M7 22h7V10h11' stroke='%2300A99D' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='14' cy='16' r='3' fill='%23F2A900'/></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="login">
+  <section class="login-art">
+    <div class="brand" style="padding:0">
+      <svg width="42" height="42" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#13293F"/><path d="M7 22h7V10h11" stroke="#00A99D" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="16" r="3.2" fill="#F2A900"/><circle cx="25" cy="10" r="2.2" fill="#fff"/><circle cx="7" cy="22" r="2.2" fill="#fff"/></svg>
+      <div><div class="brand-name">Wasla</div><div class="brand-sub">Routage prédictif · Oujda</div></div>
+    </div>
+    <div style="position:relative;z-index:2">
+      <div style="color:#F2A900;font-weight:800;letter-spacing:.14em;font-size:12px;margin-bottom:12px">TRANSPORT URBAIN MULTIMODAL</div>
+      <h1>Bus, taxis et marche,<br>combinés au bon moment.</h1>
+      <p>Wasla prévoit le trafic grâce à l'IA, réagit en temps réel aux événements de la ville et vous propose le meilleur itinéraire pour vos déplacements quotidiens à Oujda.</p>
+    </div>
+    <svg class="map-art" viewBox="0 0 560 420" fill="none">
+      <path d="M20 120H230V330H520" stroke="#00A99D" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M20 225H540" stroke="#F2A900" stroke-width="12" stroke-linecap="round"/>
+      <path d="M380 30V410" stroke="#E4572E" stroke-width="12" stroke-linecap="round"/>
+      <path d="M120 330V400" stroke="#6C5CE7" stroke-width="12" stroke-linecap="round"/>
+      <g fill="#0B1D2E" stroke="#fff" stroke-width="5">
+        <circle cx="20" cy="120" r="11"/><circle cx="120" cy="120" r="11"/><circle cx="20" cy="225" r="11"/><circle cx="120" cy="225" r="11"/>
+        <circle cx="540" cy="225" r="11"/><circle cx="380" cy="30" r="11"/><circle cx="520" cy="330" r="11"/><circle cx="120" cy="400" r="11"/>
+      </g>
+      <g fill="#fff" stroke="#0B1D2E" stroke-width="6"><circle cx="230" cy="225" r="18"/><circle cx="380" cy="225" r="18"/><circle cx="380" cy="330" r="18"/></g>
+    </svg>
+    <div style="font-size:12px;color:#6F879B;position:relative;z-index:2">Prototype académique · données de circulation simulées</div>
+  </section>
+  <section class="login-form">
+    <div class="login-card">
+      <h2>Connexion</h2>
+      <p class="muted" style="margin:0 0 20px">Accédez à votre espace usager ou au centre de régulation.</p>
+      {% with msgs = get_flashed_messages(with_categories=true) %}{% for c, m in msgs %}<div class="flash {{ c }}">{{ m }}</div>{% endfor %}{% endwith %}
+      <form method="post">
+        <label class="lab">Identifiant</label>
+        <input type="text" name="username" autocomplete="username" required>
+        <label class="lab" style="margin-top:14px">Mot de passe</label>
+        <input type="password" name="password" autocomplete="current-password" required>
+        <button class="btn block" style="margin-top:18px">Se connecter</button>
+      </form>
+      <div class="nav-label" style="margin:26px 0 6px;color:var(--muted)">Accès rapide (démonstration)</div>
+      <div class="demo">
+        <a href="{{ url_for('demo_login', role='usager') }}"><b>🧑 Usager</b><span>Planifier ses trajets</span></a>
+        <a href="{{ url_for('demo_login', role='operateur') }}"><b>🛰️ Opérateur</b><span>Centre de régulation</span></a>
+      </div>
+      <div class="foot">Comptes : <code>usager / usager123</code> · <code>operateur / operateur123</code></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

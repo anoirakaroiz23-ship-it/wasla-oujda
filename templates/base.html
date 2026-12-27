@@ -1,0 +1,76 @@
+{%- set ICONS = {
+  'home': '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+  'route': '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/>',
+  'map': '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+  'history': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+  'control': '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  'brain': '<path d="M9 4a3 3 0 0 0-3 3v.5A3 3 0 0 0 4 13a3 3 0 0 0 2 4.5V18a3 3 0 0 0 6 0V5a1 1 0 0 0-1-1H9z"/><path d="M15 4a3 3 0 0 1 3 3v.5a3 3 0 0 1 2 5.5 3 3 0 0 1-2 4.5V18a3 3 0 0 1-6 0"/>',
+  'flow': '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><rect x="10" y="9" width="5" height="6" rx="1"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6l3 4M7 18l3-4M15 10l2.5-3M15 14l2.5 3"/>',
+  'chart': '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'
+} -%}
+{%- macro icon(n) -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{{ ICONS[n]|safe }}</svg>{%- endmacro -%}
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Wasla Oujda{% endblock %} · Wasla Oujda</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230B1D2E'/><path d='M7 22h7V10h11' stroke='%2300A99D' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='14' cy='16' r='3' fill='%23F2A900'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% if network %}<script>WASLA.NET = {{ network|safe }};</script>{% endif %}
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <a class="brand" href="{{ url_for('home') }}">
+      <svg width="38" height="38" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#13293F"/><path d="M7 22h7V10h11" stroke="#00A99D" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="16" r="3.2" fill="#F2A900"/><circle cx="25" cy="10" r="2.2" fill="#fff"/><circle cx="7" cy="22" r="2.2" fill="#fff"/></svg>
+      <div><div class="brand-name">Wasla</div><div class="brand-sub">Routage prédictif · Oujda</div></div>
+    </a>
+    <nav class="nav">
+      {% if me.role == 'operateur' %}
+        <div class="nav-label">Régulation</div>
+        <a href="{{ url_for('ops') }}" class="{{ 'active' if nav=='ops' }}">{{ icon('control') }} Centre de contrôle</a>
+        <a href="{{ url_for('carte') }}" class="{{ 'active' if nav=='carte' }}">{{ icon('map') }} Carte temps réel</a>
+        <a href="{{ url_for('trajet') }}" class="{{ 'active' if nav=='trajet' }}">{{ icon('route') }} Planifier un trajet</a>
+        <div class="nav-label">Moteur</div>
+        <a href="{{ url_for('ops_ia') }}" class="{{ 'active' if nav=='ops_ia' }}">{{ icon('brain') }} Prédiction IA</a>
+        <a href="{{ url_for('ops_architecture') }}" class="{{ 'active' if nav=='ops_architecture' }}">{{ icon('flow') }} Architecture événementielle</a>
+        <a href="{{ url_for('ops_evaluation') }}" class="{{ 'active' if nav=='ops_evaluation' }}">{{ icon('chart') }} Évaluation</a>
+      {% else %}
+        <div class="nav-label">Mes déplacements</div>
+        <a href="{{ url_for('accueil') }}" class="{{ 'active' if nav=='accueil' }}">{{ icon('home') }} Accueil</a>
+        <a href="{{ url_for('trajet') }}" class="{{ 'active' if nav=='trajet' }}">{{ icon('route') }} Planifier un trajet</a>
+        <a href="{{ url_for('carte') }}" class="{{ 'active' if nav=='carte' }}">{{ icon('map') }} Carte temps réel</a>
+        <a href="{{ url_for('mes_trajets') }}" class="{{ 'active' if nav=='mes_trajets' }}">{{ icon('history') }} Mes trajets</a>
+      {% endif %}
+    </nav>
+    <div class="live-box">
+      <span class="pulse" id="live-ind"><i></i> Temps réel</span>
+      <div class="live-row"><span>Heure</span><b id="live-time">{{ now.strftime('%H:%M:%S') }}</b></div>
+      <div class="live-row"><span>Météo</span><b id="live-rain">{{ rain_label }}</b></div>
+      <div class="live-row"><span>Trafic</span><b id="live-traffic">…</b></div>
+      <div class="live-row"><span>Incidents</span><b id="live-inc">0</b></div>
+    </div>
+    <div class="user-chip">
+      <div class="avatar">{{ (me.name or '?')[0] }}</div>
+      <div class="who"><b>{{ me.name }}</b><span>{{ 'Opérateur' if me.role=='operateur' else 'Usager' }}</span></div>
+      <a href="{{ url_for('logout') }}" title="Se déconnecter">Quitter</a>
+    </div>
+  </aside>
+  <main class="main">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<div id="toasts"></div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,22 @@
+<div class="planner">
+  <div>
+    <label class="lab">Départ</label>
+    <select name="o" id="sel-o" required>
+      <option value="">Choisir un lieu…</option>
+      {% for p in places %}<option value="{{ p.id }}" {{ 'selected' if o==p.id }}>{{ p.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <button type="button" class="btn ghost swap" title="Inverser" onclick="const a=document.getElementById('sel-o'),b=document.getElementById('sel-d');[a.value,b.value]=[b.value,a.value]">⇄</button>
+  <div>
+    <label class="lab">Arrivée</label>
+    <select name="d" id="sel-d" required>
+      <option value="">Choisir un lieu…</option>
+      {% for p in places %}<option value="{{ p.id }}" {{ 'selected' if d==p.id }}>{{ p.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="lab">Heure de départ</label>
+    <input type="datetime-local" name="when" value="{{ when or '' }}" title="Laisser vide pour partir maintenant">
+  </div>
+  <button class="btn amber" style="height:42px">Trouver mon trajet</button>
+</div>

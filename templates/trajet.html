@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Planifier un trajet{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Planifier un trajet</h1><p>Itinéraires multimodaux calculés avec les prévisions de trafic et l'état du réseau en temps réel.</p></div>
+  <span class="badge-sim">Prototype · trafic simulé</span>
+</div>
+
+<form class="card" method="get" action="{{ url_for('trajet') }}">
+  {% include "_planner.html" %}
+  <div class="adv">
+    <div>
+      <label class="lab">Priorité</label>
+      <div class="chips">
+        {% for k, p in profiles.items() %}<label class="chip"><input type="radio" name="profile" value="{{ k }}" {{ 'checked' if profile==k }}><span>{{ p.label }}</span></label>{% endfor %}
+      </div>
+    </div>
+    <div>
+      <label class="lab">Modes autorisés</label>
+      <div class="chips">
+        {% for k, m in all_modes.items() if k != 'walk' %}<label class="chip"><input type="checkbox" name="m" value="{{ k }}" {{ 'checked' if k in modes }}><span>{{ m.icon }} {{ m.label }}</span></label>{% endfor %}
+        <input type="hidden" name="m" value="walk">
+      </div>
+    </div>
+    <div>
+      <label class="lab">Marche maximale : <span id="wv">{{ '%.1f'|format(walk) }}</span> km</label>
+      <input type="range" name="walk" min="0.3" max="3" step="0.1" value="{{ walk }}" style="width:100%" oninput="document.getElementById('wv').textContent=(+this.value).toFixed(1)">
+    </div>
+  </div>
+</form>
+
+{% if results %}
+<div class="grid mt" style="grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start">
+  <div>
+    <div class="alts" id="alts">
+      {% for r in results %}
+      <div class="alt {{ 'sel' if loop.first }}" data-i="{{ loop.index0 }}">
+        <div class="alt-top">
+          <div>
+            <span class="alt-tag {{ 'reco' if r.recommended }}">{{ '★ ' if r.recommended }}{{ r.label }}</span>
+            <div class="alt-time">{{ r.duration }} min <small>± {{ r.ci }} min · arrivée {{ r.arrive }}</small></div>
+          </div>
+          <div style="text-align:right"><div style="font-size:20px;font-weight:800">{{ '%.0f'|format(r.cost) }} DH</div><span class="pill {{ 'ok' if r.reliability>=85 else 'warn' }}">Fiabilité {{ r.reliability }} %</span></div>
+        </div>
+        <div class="mode-strip">
+          {% for L in r.legs %}
+            {% if not loop.first %}<span class="arrow">›</span>{% endif %}
+            {% if L.mode == 'walk' %}<span class="mpill walk">🚶 {{ (L.km*1000)|round(-1)|int }} m</span>
+            {% else %}<span class="mpill" style="background:{{ L.color }}">{{ L.icon }} {{ L.line or L.mode_label }}</span>{% endif %}
+          {% endfor %}
+        </div>
+        <div class="alt-meta"><span>Correspondances <b>{{ r.transfers }}</b></span><span>Marche <b>{{ (r.walk_km*1000)|round(-1)|int }} m</b></span><span>CO₂ <b>{{ r.co2 }} g</b></span></div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="card mt" id="detail"></div>
+
+    <div class="card mt">
+      <h3>Quand partir ? <small>prévision pour l'itinéraire recommandé</small></h3>
+      {% set mx = departures|map(attribute='duration')|max %}
+      <div class="depbars">
+        {% for x in departures %}
+        <div class="depbar {{ 'best' if x.best }}"><span>{{ x.duration }} min</span><div class="b" style="height:{{ (x.duration / mx * 80)|int }}px"></div><span>{{ x.depart }}</span></div>
+        {% endfor %}
+      </div>
+      {% set b = departures|selectattr('best')|first %}
+      <p class="muted" style="font-size:12.5px;margin:10px 0 0">{% if b.offset == 0 %}Partir maintenant est le meilleur choix dans l'heure qui vient.{% else %}En partant à <b>{{ b.depart }}</b>, le trajet ne prendrait que <b>{{ b.duration }} min</b>.{% endif %}</p>
+    </div>
+  </div>
+  <div style="position:sticky;top:20px">
+    <div class="card" style="padding:10px">
+      <div id="rmap" class="map" style="height:calc(100vh - 140px);min-height:520px"></div>
+    </div>
+  </div>
+</div>
+{% elif o and d %}
+{% else %}
+<div class="card mt" style="text-align:center;padding:40px">
+  <div style="font-size:40px">🗺️</div>
+  <h3 style="justify-content:center">Choisissez un départ et une arrivée</h3>
+  <p class="muted">Exemple : <a href="{{ url_for('trajet', o='oncf', d='est', profile='equilibre') }}">Gare ONCF → EST Oujda</a> · <a href="{{ url_for('trajet', o='sidimaafa', d='chu', profile='equilibre') }}">Sidi Maafa → CHU Mohammed VI</a> · <a href="{{ url_for('trajet', o='aeroport', d='centre', profile='rapide') }}">Aéroport → Centre-ville</a></p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if results %}
+<script>
+WASLA.lastTripUrl = location.pathname + location.search;
+const R = {{ results_json|safe }};
+const map = WASLA.createMap('rmap', {zoom: 13});
+WASLA.addStops(map);
+const live = new WASLA.LiveLayer(map, {traffic: false});
+WASLA.on('snapshot', s => live.update(s));
+let routeLayer = L.layerGroup().addTo(map);
+
+function draw(i) {
+  const r = R[i];
+  routeLayer.clearLayers();
+  const all = [];
+  r.legs.forEach(L_ => {
+    all.push(...L_.coords);
+    const walk = L_.mode === 'walk';
+    L.polyline(L_.coords, {color: '#fff', weight: walk ? 7 : 11, opacity: .95}).addTo(routeLayer);
+    L.polyline(L_.coords, {color: L_.color, weight: walk ? 4 : 7, dashArray: walk ? '2 9' : null, lineCap: 'round'}).addTo(routeLayer);
+  });
+  const mk = (c, t, col) => L.marker(c, {icon: L.divIcon({className: '', html: '<div style="display:inline-block;background:'+col+';color:#fff;font-weight:800;padding:5px 9px;border-radius:9px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap">'+t+'</div>', iconSize: null, iconAnchor: [10, 34]}), zIndexOffset: 1000}).addTo(routeLayer);
+  mk(r.legs[0].coords[0], 'A · ' + r.origin_name.split(' (')[0], '#0B1D2E');
+  const lastLeg = r.legs[r.legs.length - 1];
+  mk(lastLeg.coords[lastLeg.coords.length - 1], 'B · ' + r.dest_name.split(' (')[0], '#E4572E');
+  map.fitBounds(L.latLngBounds(all).pad(.25));
+
+  let h = '<h3>Détail du trajet <small>' + r.depart + ' → ' + r.arrive + '</small></h3>';
+  h += '<div class="compare"><div class="a"><span class="muted" style="font-size:12px">Calcul classique (horaires théoriques)</span><b>' + r.static_estimate + ' min</b></div>'
+     + '<div class="b"><span style="font-size:12px;color:#00877E">Wasla (IA + temps réel)</span><b>' + r.duration + ' ± ' + r.ci + ' min</b></div></div>';
+  h += '<div class="timeline" style="margin-top:16px">';
+  r.legs.forEach(L_ => {
+    let title, sub;
+    if (L_.mode === 'walk') { title = '🚶 Marcher jusqu\'à ' + WASLA.esc(L_.to_name); sub = Math.round(L_.km*1000) + ' m · ' + L_.ride + ' min'; }
+    else if (L_.mode === 'bus') { title = '🚌 ' + WASLA.esc(L_.line_name); sub = 'Attente ~' + L_.wait + ' min · ' + L_.n_stops + ' arrêt(s) · ' + L_.ride + ' min · ' + L_.fare + ' DH<br>Descendre à <b>' + WASLA.esc(L_.to_name) + '</b>'; }
+    else { title = L_.icon + ' ' + L_.mode_label + ' jusqu\'à ' + WASLA.esc(L_.to_name); sub = 'Attente ~' + L_.wait + ' min · ' + L_.km.toFixed(1) + ' km · ' + L_.ride + ' min · ~' + Math.round(L_.fare) + ' DH'; }
+    const cong = L_.mode !== 'walk' ? ' <span class="pill ' + (L_.congestion >= 1.5 ? 'bad' : L_.congestion >= 1.25 ? 'warn' : 'ok') + '">' + WASLA.levelText(L_.congestion) + ' ×' + L_.congestion.toFixed(2) + '</span>' : '';
+    h += '<div class="tl" style="--c:' + L_.color + '"><div class="t">' + L_.depart + ' – ' + L_.arrive + '</div><h4>' + title + cong + '</h4><div class="seg">' + sub + '</div></div>';
+  });
+  h += '<div class="tl" style="--c:#E4572E;padding-bottom:0"><div class="t">' + r.arrive + '</div><h4>📍 Arrivée : ' + WASLA.esc(r.dest_name) + '</h4></div></div>';
+  h += '<h3 style="margin-top:16px">Pourquoi cet itinéraire ?</h3>';
+  r.reasons.forEach(x => { h += '<div class="reason ' + x[0] + '">' + (x[0]==='warn'?'⚠️':x[0]==='ok'?'✅':'ℹ️') + '<span>' + WASLA.esc(x[1]) + '</span></div>'; });
+  document.getElementById('detail').innerHTML = h;
+}
+document.querySelectorAll('.alt').forEach(el => el.addEventListener('click', () => {
+  document.querySelectorAll('.alt').forEach(x => x.classList.remove('sel'));
+  el.classList.add('sel');
+  draw(+el.dataset.i);
+}));
+draw(0);
+</script>
+{% endif %}
+{% endblock %}
